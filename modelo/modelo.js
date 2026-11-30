@@ -140,36 +140,93 @@ export class Carrito {
   #lineas = [];
   #buscarLinea(sku) {
     // TODO 4A: find sobre #lineas, comparando producto.sku.
+    return this.#lineas.find((linea) => linea.producto.sku === sku);
   }
   agregar(producto, cantidad = 1) {
     // TODO 4B: validar instanceof Producto y cantidad positiva.
+    if (!(producto instanceof Producto)) {
+      throw new ErrorValidacion('producto', 'El elemento debe ser una instancia de Producto.');
+    }
+    exigirEnteroPositivo('cantidad', cantidad);
     // TODO 4C: sumar cantidad existente, comprobar stock TOTAL, actualizar o push.
+    const lineaExistente = this.#buscarLinea(producto.sku);
+    const cantidadTotal = (lineaExistente ? lineaExistente.cantidad : 0) + cantidad;
+    if (!producto.hayStock(cantidadTotal)) {
+      throw new ErrorValidacion('stock', `Stock insuficiente para ${producto.sku}.`);
+    }
+
+    if (lineaExistente) {
+      lineaExistente.cantidad = cantidadTotal;
+    } else {
+      this.#lineas.push({ producto, cantidad });
+    }
   }
   quitar(sku) {
     // TODO 4D: findIndex y splice; si no existe, ErrorValidacion('sku', mensaje).
+    // Busca el índice (posición) de la línea con ese SKU; devuelve -1 si no existe.
+    const indice = this.#lineas.findIndex((linea) => linea.producto.sku === sku);
+    if (indice === -1) {
+      throw new ErrorValidacion('sku', `No existe ningún producto con SKU ${sku} en el carrito.`);
+    }
+    // Elimina 1 elemento en la posición `indice` modificando #lineas.
+    this.#lineas.splice(indice, 1);
   }
   vaciar() {
     // TODO 4E: dejar #lineas vacío.
+    this.#lineas = [];
   }
   get lineas() {
     // TODO 4F: copia del array Y de cada registro {producto, cantidad}.
-    return [];
+    return this.#lineas.map((linea) => ({
+      producto: linea.producto,
+      cantidad: linea.cantidad
+    }));
   }
   get unidades() {
     // TODO 4G: reduce sumando cantidades.
-    return 0;
+    return this.#lineas.reduce((acumulado, linea) => acumulado + linea.cantidad, 0);
   }
   get total() {
     // TODO 4H: reduce con producto.precioConIVA() * cantidad y redondear.
-    return 0;
+    const suma = this.#lineas.reduce((acumulado, linea) => acumulado + linea.producto.precioConIVA() * linea.cantidad, 0);
+    return redondear(suma);
   }
   resumen() {
     // TODO 4I: si vacío '(carrito vacío)'; si no, líneas y TOTAL.
-    return '(carrito vacío)';
+    if (this.#lineas.length === 0) {
+      return '(carrito vacío)';
+    }
+
+    const detalleLineas = this.#lineas.map((linea) => {
+      const subtotalLinea = redondear(linea.producto.precioConIVA() * linea.cantidad);
+      return `${linea.producto.resumen()} x${linea.cantidad} = ${formatearMoneda(subtotalLinea)}`;
+    });
+
+    return `${detalleLineas.join('\n')}\nTOTAL: ${formatearMoneda(this.total)}`;
   }
   confirmarCompra() {
     // TODO 4J: si vacío, error; PASADA 1 comprobar todas las líneas.
+    if (this.#lineas.length === 0) {
+      throw new ErrorValidacion('carrito', 'No se puede confirmar una compra con el carrito vacío.');
+    }
+
+    for (const linea of this.#lineas) {
+      if (!linea.producto.hayStock(linea.cantidad)) {
+        throw new ErrorValidacion('stock', `Stock insuficiente para ${linea.producto.sku}.`);
+      }
+    }
     // TODO 4K: guardar {unidades,total}; PASADA 2 retirar; vaciar y devolver resumen.
+    const resumenCompra = {
+      unidades: this.unidades,
+      total: this.total
+    };
+
+    for (const linea of this.#lineas) {
+      linea.producto.retirar(linea.cantidad);
+    }
+
+    this.vaciar();
+    return resumenCompra;
   }
 }
 
